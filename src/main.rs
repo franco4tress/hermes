@@ -115,8 +115,8 @@ fn main() -> ! {
     let mut front_left_motor = Motor::new(ain1_left, ain2_left, pwma_left, motor_driver::Polarity::Forward, 0.0);
     let mut back_left_motor = Motor::new(bin1_left, bin2_left, pwmb_left, motor_driver::Polarity::Forward, 0.0);
     // Reverse the right motors to make the robot drive forward (installation is mirrored)
-    let mut front_right_motor = Motor::new(ain1_right, ain2_right, pwma_right, motor_driver::Polarity::Reverse, 0.0);
-    let mut back_right_motor = Motor::new(bin1_right, bin2_right, pwmb_right, motor_driver::Polarity::Reverse, 0.0);
+    let mut front_right_motor = Motor::new(bin1_right, bin2_right, pwmb_right, motor_driver::Polarity::Reverse, 0.0);
+    let mut back_right_motor = Motor::new(ain1_right, ain2_right, pwma_right, motor_driver::Polarity::Reverse, 0.0);
 
     ////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -130,17 +130,15 @@ fn main() -> ! {
 
     rtt_init_print!();
     loop {
-        front_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        back_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        rprintln!("Forward 50 % for 2 s");
+        rprintln!("Forward 70 % for 2 s");
         front_left_motor.set_polarity(motor_driver::Polarity::Forward);
         back_left_motor.set_polarity(motor_driver::Polarity::Forward);
-        front_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        back_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        front_left_motor.drive(50);
-        back_left_motor.drive(50);
-        front_right_motor.drive(50);
-        back_right_motor.drive(50);
+        front_right_motor.set_polarity(motor_driver::Polarity::Forward);
+        back_right_motor.set_polarity(motor_driver::Polarity::Forward);
+        front_left_motor.drive(70);
+        back_left_motor.drive(70);
+        front_right_motor.drive(70);
+        back_right_motor.drive(70);
         delay.delay_ms(2_000u32);
 
         rprintln!("Short brake for 500 ms");
@@ -150,15 +148,15 @@ fn main() -> ! {
         back_right_motor.brake();
         delay.delay_ms(500u32);
 
-        rprintln!("Reverse 30 % for 2 s");
+        rprintln!("Reverse 60 % for 2 s");
         front_left_motor.set_polarity(motor_driver::Polarity::Reverse);
         back_left_motor.set_polarity(motor_driver::Polarity::Reverse);
-        front_right_motor.set_polarity(motor_driver::Polarity::Forward);
-        back_right_motor.set_polarity(motor_driver::Polarity::Forward);
-        front_left_motor.drive(30);
-        back_left_motor.drive(30);
-        front_right_motor.drive(30);
-        back_right_motor.drive(30);
+        front_right_motor.set_polarity(motor_driver::Polarity::Reverse);
+        back_right_motor.set_polarity(motor_driver::Polarity::Reverse);
+        front_left_motor.drive(60);
+        back_left_motor.drive(60);
+        front_right_motor.drive(60);
+        back_right_motor.drive(60);
         delay.delay_ms(2_000u32);
 
         rprintln!("Short brake for 500 ms");
@@ -172,9 +170,8 @@ fn main() -> ! {
 
         front_left_motor.set_polarity(motor_driver::Polarity::Forward);
         back_left_motor.set_polarity(motor_driver::Polarity::Forward);
-        // Reverse the right motors to make the robot drive forward (installation is mirrored)
-        front_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        back_right_motor.set_polarity(motor_driver::Polarity::Reverse);
+        front_right_motor.set_polarity(motor_driver::Polarity::Forward);
+        back_right_motor.set_polarity(motor_driver::Polarity::Forward);
 
         rprintln!("Slowly accelerate forward to 100 % over 5 s");
         front_left_motor.smooth_drive(100.0, 5.0, &mut progression, &mut delay);
