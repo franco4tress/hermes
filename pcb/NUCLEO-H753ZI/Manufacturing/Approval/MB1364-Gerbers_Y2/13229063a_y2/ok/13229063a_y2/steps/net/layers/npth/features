@@ -1,0 +1,19 @@
+#
+#Feature symbol names
+#
+$0 r125.9842519685039
+
+
+#
+#Feature attribute names
+#
+@0 .drill
+
+
+#
+#Layer features
+#
+P 0.427772 4.65506 0 P 0 0;0=1
+P 0.477772 1.65506 0 P 0 0;0=1
+P 2.27777 1.65506 0 P 0 0;0=1
+P 2.32777 4.60506 0 P 0 0;0=1
