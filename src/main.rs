@@ -114,9 +114,9 @@ fn main() -> ! {
     // Build motor driver (also calls pwm.enable() internally)
     let mut front_left_motor = Motor::new(ain1_left, ain2_left, pwma_left, motor_driver::Polarity::Forward, 0.0);
     let mut back_left_motor = Motor::new(bin1_left, bin2_left, pwmb_left, motor_driver::Polarity::Forward, 0.0);
-    let mut front_right_motor = Motor::new(bin1_right, bin2_right, pwmb_right, motor_driver::Polarity::Forward, 0.0);
-    // Reverse the order of the pins for better routing in the PCB.
-    let mut back_right_motor = Motor::new(ain2_right, ain1_right, pwma_right, motor_driver::Polarity::Forward, 0.0);
+    // Mixed order of pins for right motors due to PCB routing constraints.
+    let mut front_right_motor = Motor::new(bin2_right, bin1_right, pwmb_right, motor_driver::Polarity::Forward, 0.0);
+    let mut back_right_motor = Motor::new(ain1_right, ain2_right, pwma_right, motor_driver::Polarity::Forward, 0.0);
 
     ////////////////////////////////////////////////////////////////////////////////////////////
 
