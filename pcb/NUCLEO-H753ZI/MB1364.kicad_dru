@@ -1,0 +1,11 @@
+(version 1)
+
+(rule "Relax clearance inside IC connection"
+  (constraint clearance (min 0.15mm))
+  (condition "A.intersectsArea('IC_Connection') && B.intersectsArea('IC_Connection')")
+)
+
+(rule "Allow standard IC pad-to-pad spacing"
+  (constraint clearance (min 0.15mm))
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && (A.MemberOfFootprint('U1') || A.MemberOfFootprint('U2'))")
+)
