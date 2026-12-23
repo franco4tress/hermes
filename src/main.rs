@@ -6,13 +6,14 @@
 //!
 //!  MCU pin │ CN7 pin │ TB6612FNG │ Notes
 //!  ────────┼─────────┼───────────┼────────────────────────────────
-//!  PB9     │  pin 4  │ PWMA      │ TIM4_CH4 (AF2), 20 kHz PWM
-//!  PB15    │  pin 3  │ AIN1      │ Direction bit 1
-//!  PA15    │  pin 9  │ AIN2      │ Direction bit 2
-//!  PB12    │  pin 7  │ STBY      │ Active-high enable
+//!  PA6     │  pin 7  │ STBY      │ Active-high enable
+//!  PD15    │  pin 4  │ PWMA      │ TIM4_CH4 (AF2), 20 kHz PWM
+//!  PD14    │  pin 6  │ AIN2      │ Direction bit 2
+//!  PB5     │  pin 3  │ AIN1      │ Direction bit 1
 //!  GND     │  pin 8  │ GND / VM- │ Adjacent to STBY pin
 //!  +12 V   │ external│ VM        │ Motor supply (up to 15 V)
 //!  +3.3 V  │ board   │ VCC       │ Logic supply
+//! 
 
 #![no_std]
 #![no_main]
@@ -45,7 +46,7 @@ fn main() -> ! {
 
     // Split GPIO bank — all left motor pins are on GPIOB / CN7
     let gpiob = dp.GPIOB.split(ccdr.peripheral.GPIOB);
-    // PB13 is held by the Ethernet PHY, so we'll use PB5 instead for AIN2 — it's adjacent to PB9 (PWMA) and PB12 (STBY) on CN7
+    // PB13 is held by the Ethernet PHY, so we'll use PD15 instead for AIN2 — it's adjacent to PD15 (PWMA) and PA6 (STBY) on CN7
     let gpioa = dp.GPIOA.split(ccdr.peripheral.GPIOA);
     
     // All right motor pins are on GPIOE / CN9 and GPIOD / CN10
@@ -53,26 +54,26 @@ fn main() -> ! {
     let gpiod = dp.GPIOD.split(ccdr.peripheral.GPIOD);
 
     // STBY: CN7 pin 7 — active-high enable
-    let mut stby_left = gpiob.pb12.into_push_pull_output();
+    let mut stby_left = gpioa.pa6.into_push_pull_output();
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     //                             Front Left Motor configuration
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     // AIN1 (CN7 pin 3) / AIN2 (CN7 pin 6) — PB13 is RMII_TXD1, driven by on-board Ethernet PHY
-    let ain1_left = gpiob.pb15.into_push_pull_output();
-    let ain2_left = gpioa.pa15.into_push_pull_output();
+    let ain1_left = gpiob.pb5.into_push_pull_output();
+    let ain2_left = gpiod.pd14.into_push_pull_output();
 
-    // PWMA: PB9 (CN7 pin 4) → TIM4_CH4 (AF2), 20 kHz
-    let pwma_pin_left = gpiob.pb9.into_alternate::<2>();
+    // PWMA: PD15 (CN7 pin 4) → TIM4_CH4 (AF2), 20 kHz
+    let pwma_pin_left = gpiod.pd15.into_alternate::<2>();
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     //                             Back Left Motor configuration
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     // BIN1 (CN7 pin 13) / BIN2 (CN7 pin 19)
-    let bin1_left = gpiob.pb4.into_push_pull_output();
-    let bin2_left = gpiob.pb5.into_push_pull_output();
+    let bin1_left = gpioa.pa5.into_push_pull_output();
+    let bin2_left = gpiob.pb9.into_push_pull_output();
 
     // PWMB: PB8 (CN7 pin 14) → TIM4_CH3 (AF2), 20 kHz
     let pwmb_pin_left = gpiob.pb8.into_alternate::<2>();
