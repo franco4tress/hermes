@@ -13,19 +13,45 @@
 //!  GND     │  pin 8  │ GND / VM- │ Adjacent to STBY pin
 //!  +12 V   │ external│ VM        │ Motor supply (up to 15 V)
 //!  +3.3 V  │ board   │ VCC       │ Logic supply
-//! 
+//!
 
 #![no_std]
 #![no_main]
 
-mod motor_driver;
-
+use core::{future::Future, pin::Pin};
 use cortex_m_rt::entry;
+use embedded_hal::blocking::delay::DelayMs;
+use hermes::{
+    motor_driver::{Motor, Polarity},
+    motor_runtime::{self, MotorHandle, Request},
+    rtc_clock::RtcClock,
+    runner,
+};
 use panic_halt as _;
 use rtt_target::{rprintln, rtt_init_print};
-use stm32h7xx_hal::{pac, prelude::*};
+use stm32h7xx_hal::{gpio, pac, pac::interrupt, prelude::*, pwm};
 
-use crate::motor_driver::Motor;
+type Output = gpio::Output<gpio::PushPull>;
+type FrontLeft = Motor<
+    gpio::PB5<Output>,
+    gpio::PD14<Output>,
+    pwm::Pwm<pac::TIM4, { pwm::C4 }, pwm::ComplementaryImpossible>,
+>;
+type BackLeft = Motor<
+    gpio::PA5<Output>,
+    gpio::PB9<Output>,
+    pwm::Pwm<pac::TIM4, { pwm::C3 }, pwm::ComplementaryImpossible>,
+>;
+type FrontRight = Motor<
+    gpio::PE14<Output>,
+    gpio::PE13<Output>,
+    pwm::Pwm<pac::TIM1, { pwm::C2 }, pwm::ComplementaryDisabled>,
+>;
+type BackRight = Motor<
+    gpio::PB6<Output>,
+    gpio::PB7<Output>,
+    pwm::Pwm<pac::TIM1, { pwm::C1 }, pwm::ComplementaryDisabled>,
+>;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Entry point
@@ -38,7 +64,8 @@ fn main() -> ! {
 
     // Power configuration (required before touching RCC on H7)
     let pwr = dp.PWR.constrain();
-    let pwrcfg = pwr.freeze();
+    let mut pwrcfg = pwr.freeze();
+    let backup = pwrcfg.backup().unwrap();
 
     // System clock: 400 MHz
     let rcc = dp.RCC.constrain();
@@ -48,7 +75,7 @@ fn main() -> ! {
     let gpiob = dp.GPIOB.split(ccdr.peripheral.GPIOB);
     // PB13 is held by the Ethernet PHY, so we'll use PD15 instead for AIN2 — it's adjacent to PD15 (PWMA) and PA6 (STBY) on CN7
     let gpioa = dp.GPIOA.split(ccdr.peripheral.GPIOA);
-    
+
     // All right motor pins are on GPIOE / CN9 and GPIOD / CN10
     let gpioe = dp.GPIOE.split(ccdr.peripheral.GPIOE);
     let gpiod = dp.GPIOD.split(ccdr.peripheral.GPIOD);
@@ -56,6 +83,7 @@ fn main() -> ! {
 
     // STBY: CN7 pin 7 — active-high enable
     let mut stby_left = gpioa.pa6.into_push_pull_output();
+    stby_left.set_low();
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     //                             Front Left Motor configuration
@@ -79,11 +107,10 @@ fn main() -> ! {
     // PWMB: PB8 (CN7 pin 14) → TIM4_CH3 (AF2), 20 kHz
     let pwmb_pin_left = gpiob.pb8.into_alternate::<2>();
 
-
     /////////////////////////////////////////////////////////////////////////////////////////////
     //                            Front Right Motor configuration
     /////////////////////////////////////////////////////////////////////////////////////////////
-    
+
     let ain1_right = gpiob.pb6.into_push_pull_output();
     let ain2_right = gpiob.pb7.into_push_pull_output();
 
@@ -92,7 +119,7 @@ fn main() -> ! {
     /////////////////////////////////////////////////////////////////////////////////////////////
     //                            Back Right Motor configuration
     /////////////////////////////////////////////////////////////////////////////////////////////
-     
+
     let bin1_right = gpioe.pe13.into_push_pull_output();
     let bin2_right = gpioe.pe14.into_push_pull_output();
 
@@ -100,6 +127,7 @@ fn main() -> ! {
     let pwmb_pin_right = gpioe.pe11.into_alternate::<1>();
 
     let mut stby_right = gpiog.pg14.into_push_pull_output();
+    stby_right.set_low();
 
     ////////////////////////////////////////////////////////////////////////////////////////////
     // Build PWM channels
@@ -120,78 +148,115 @@ fn main() -> ! {
         &ccdr.clocks,
     );
 
-    // Build motor driver (also calls pwm.enable() internally)
-    let mut front_left_motor = Motor::new(ain1_left, ain2_left, pwma_left, motor_driver::Polarity::Forward, 0.0);
-    let mut back_left_motor = Motor::new(bin1_left, bin2_left, pwmb_left, motor_driver::Polarity::Forward, 0.0);
-    // Mixed order of pins for right motors due to PCB routing constraints.
-    let mut front_right_motor = Motor::new(bin2_right, bin1_right, pwmb_right, motor_driver::Polarity::Forward, 0.0);
-    let mut back_right_motor = Motor::new(ain1_right, ain2_right, pwma_right, motor_driver::Polarity::Forward, 0.0);
+    // The interrupt-driven runtime retains exclusive ownership of these motors.
+    let front_left_motor = cortex_m::singleton!(: FrontLeft = Motor::new(ain1_left, ain2_left, pwma_left, Polarity::Forward, 0.0)).unwrap();
+    let back_left_motor = cortex_m::singleton!(: BackLeft = Motor::new(bin1_left, bin2_left, pwmb_left, Polarity::Forward, 0.0)).unwrap();
+    let front_right_motor = cortex_m::singleton!(: FrontRight = Motor::new(bin2_right, bin1_right, pwmb_right, Polarity::Forward, 0.0)).unwrap();
+    let back_right_motor = cortex_m::singleton!(: BackRight = Motor::new(ain1_right, ain2_right, pwma_right, Polarity::Forward, 0.0)).unwrap();
 
-    ////////////////////////////////////////////////////////////////////////////////////////////
-
-    // SysTick delay — must come after the last &ccdr.clocks borrow above
     let mut delay = cp.SYST.delay(ccdr.clocks);
+    let clock = RtcClock::new(dp.RTC, dp.EXTI, backup, &mut delay).unwrap();
+    rtt_init_print!();
+    rprintln!("RTC source: {:?}", clock.source());
+    motor_runtime::initialize(
+        [
+            front_left_motor,
+            back_left_motor,
+            front_right_motor,
+            back_right_motor,
+        ],
+        clock,
+    )
+    .unwrap();
 
-    // Bring TB6612FNG out of standby
     stby_left.set_high();
     stby_right.set_high();
     delay.delay_ms(1u32);
 
-    rtt_init_print!();
+    let mut control = core::pin::pin!(demo(delay));
+    let mut background = core::pin::pin!(background_work());
+    let mut tasks: [Option<Pin<&mut dyn Future<Output = ()>>>; 2] =
+        [Some(control.as_mut()), Some(background.as_mut())];
+    runner::run(&mut tasks)
+}
+
+#[interrupt]
+fn RTC_WKUP() {
+    // The runtime clears RTC/EXTI flags, updates due motors, and rearms the RTC.
+    motor_runtime::on_rtc_wakeup();
+}
+
+async fn background_work() {
+    rprintln!("Background task ran while the ramp was pending");
+}
+
+async fn demo<D: DelayMs<u32>>(mut delay: D) {
+    let motors = [
+        MotorHandle(0),
+        MotorHandle(1),
+        MotorHandle(2),
+        MotorHandle(3),
+    ];
     loop {
         rprintln!("Forward 70 % for 2 s");
-        front_left_motor.set_polarity(motor_driver::Polarity::Forward);
-        back_left_motor.set_polarity(motor_driver::Polarity::Forward);
-        front_right_motor.set_polarity(motor_driver::Polarity::Forward);
-        back_right_motor.set_polarity(motor_driver::Polarity::Forward);
-        front_left_motor.drive(70);
-        back_left_motor.drive(70);
-        front_right_motor.drive(70);
-        back_right_motor.drive(70);
+        for motor in &motors {
+            motor.set_polarity(Polarity::Forward).unwrap();
+            motor.drive(70).unwrap();
+        }
         delay.delay_ms(2_000u32);
 
         rprintln!("Short brake for 500 ms");
-        front_left_motor.brake();
-        back_left_motor.brake();
-        front_right_motor.brake();
-        back_right_motor.brake();
+        for motor in &motors {
+            motor.brake().unwrap();
+        }
         delay.delay_ms(500u32);
 
         rprintln!("Reverse 60 % for 2 s");
-        front_left_motor.set_polarity(motor_driver::Polarity::Reverse);
-        back_left_motor.set_polarity(motor_driver::Polarity::Reverse);
-        front_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        back_right_motor.set_polarity(motor_driver::Polarity::Reverse);
-        front_left_motor.drive(60);
-        back_left_motor.drive(60);
-        front_right_motor.drive(60);
-        back_right_motor.drive(60);
+        for motor in &motors {
+            motor.coast().unwrap();
+        }
+        // Allow the 20 kHz PWM preload to latch zero before reversing direction.
+        delay.delay_ms(1u32);
+        for motor in &motors {
+            motor.set_polarity(Polarity::Reverse).unwrap();
+            motor.drive(60).unwrap();
+        }
         delay.delay_ms(2_000u32);
 
         rprintln!("Short brake for 500 ms");
-        front_left_motor.brake();
-        back_left_motor.brake();
-        front_right_motor.brake();
-        back_right_motor.brake();
+        for motor in &motors {
+            motor.brake().unwrap();
+        }
         delay.delay_ms(500u32);
 
-        let mut progression = [(0.0, 0.0); 50];
-
-        front_left_motor.set_polarity(motor_driver::Polarity::Forward);
-        back_left_motor.set_polarity(motor_driver::Polarity::Forward);
-        front_right_motor.set_polarity(motor_driver::Polarity::Forward);
-        back_right_motor.set_polarity(motor_driver::Polarity::Forward);
+        for motor in &motors {
+            motor.coast().unwrap();
+        }
+        delay.delay_ms(1u32);
+        for motor in &motors {
+            motor.set_polarity(Polarity::Forward).unwrap();
+        }
 
         rprintln!("Slowly accelerate forward to 100 % over 5 s");
-        front_left_motor.smooth_drive(100.0, 5.0, &mut progression, &mut delay);
-        back_left_motor.smooth_drive(100.0, 5.0, &mut progression, &mut delay);
-        front_right_motor.smooth_drive(100.0, 5.0, &mut progression, &mut delay);
-        back_right_motor.smooth_drive(100.0, 5.0, &mut progression, &mut delay);
+        motor_runtime::smooth_drive_group(
+            [Some(Request {
+                target: 100.0,
+                seconds: 5.0,
+                samples: 50,
+            }); 4],
+        )
+        .await
+        .unwrap();
         rprintln!("Slowly decelerate to stop over 5 s");
-        front_left_motor.smooth_drive(0.0, 5.0, &mut progression, &mut delay);
-        back_left_motor.smooth_drive(0.0, 5.0, &mut progression, &mut delay);
-        front_right_motor.smooth_drive(0.0, 5.0, &mut progression, &mut delay);
-        back_right_motor.smooth_drive(0.0, 5.0, &mut progression, &mut delay);
+        motor_runtime::smooth_drive_group(
+            [Some(Request {
+                target: 0.0,
+                seconds: 5.0,
+                samples: 50,
+            }); 4],
+        )
+        .await
+        .unwrap();
 
         delay.delay_ms(500u32);
     }

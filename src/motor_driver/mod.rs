@@ -2,15 +2,9 @@
 // TB6612FNG single-channel abstraction
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Controls one motor channel of a TB6612FNG.
-///
-/// Truth table (STBY must be high externally):
-///   AIN1 H, AIN2 L, PWM = duty  →  forward
-///   AIN1 L, AIN2 H, PWM = duty  →  reverse
-///   AIN1 H, AIN2 H              →  short brake
-///   AIN1 L, AIN2 L, PWM = 0     →  coast / stop
 use embedded_hal::{PwmPin, digital::v2::OutputPin};
 
+/// Direction or output mode for one TB6612FNG motor channel.
 pub enum Polarity {
     /// Motor spins forward (AIN1 high, AIN2 low)
     Forward,
@@ -22,6 +16,11 @@ pub enum Polarity {
     Coast,
 }
 
+/// Owns the direction pins and PWM output for one TB6612FNG motor channel.
+///
+/// STBY must be driven high externally. Forward uses AIN1 high and AIN2 low;
+/// reverse uses the opposite levels; brake drives both high; coast drives both
+/// low with zero requested PWM. GPIO write errors are currently ignored.
 pub struct Motor<AIN1, AIN2, PWM> {
     ain1: AIN1,
     ain2: AIN2,
@@ -37,22 +36,35 @@ where
     AIN2: OutputPin,
     PWM: PwmPin<Duty = u16>,
 {
-    /// Create a new motor driver and enable PWM output.
+    /// Set PWM to zero, enable it, then apply the requested mode and throttle.
     pub fn new(ain1: AIN1, ain2: AIN2, mut pwm: PWM, polarity: Polarity, throttle: f32) -> Self {
         let max_duty = pwm.get_max_duty();
+        pwm.set_duty(0);
         pwm.enable();
-        Motor {
+        let mut motor = Motor {
             ain1,
             ain2,
             pwm,
             max_duty,
-            polarity,
-            throttle,
-        }
+            polarity: Polarity::Coast,
+            throttle: 0.0,
+        };
+        motor.set_polarity(polarity);
+        motor.drive(throttle as u8);
+        motor
     }
 
     /// Change direction or brake/coast mode.
+    ///
+    /// Leaving brake or coast writes zero PWM, but a preloaded timer may not
+    /// apply that write until its next update. Allow it to latch before a
+    /// direction change when motion safety requires it.
     pub fn set_polarity(&mut self, polarity: Polarity) {
+        if matches!(self.polarity, Polarity::Brake | Polarity::Coast)
+            && matches!(polarity, Polarity::Forward | Polarity::Reverse)
+        {
+            self.pwm.set_duty(0);
+        }
         match polarity {
             Polarity::Forward => {
                 let _ = self.ain1.set_high();
@@ -73,17 +85,20 @@ where
         }
         self.polarity = polarity;
     }
-    
-    /// Set speed (0-100%) in current direction or mode.
-    /// Values above 100 are clamped.
+
+    /// Set commanded PWM duty (0-100%) in the current direction or mode.
+    ///
+    /// Values above 100 are clamped. This does not measure motor speed.
     pub fn drive(&mut self, speed_pct: impl Into<u8>) {
-        let speed_pct = speed_pct.into();
-        let duty = (self.max_duty as u32 * speed_pct.min(100) as u32 / 100) as u16;
+        let speed_pct = speed_pct.into().min(100);
+        let duty = (self.max_duty as u32 * speed_pct as u32 / 100) as u16;
         self.pwm.set_duty(duty);
         self.throttle = speed_pct as f32;
     }
 
-    /// Short-circuit brake: resist spinning, stop quickly.
+    /// Select short braking and record zero throttle without changing PWM duty.
+    ///
+    /// Actual braking depends on the driver and the current PWM signal.
     pub fn brake(&mut self) {
         self.set_polarity(Polarity::Brake);
         self.throttle = 0.0;
@@ -98,71 +113,61 @@ where
         // Throttle is 0 for simplicity, but rotary encoders or other feedback would be needed to track actual speed.
         self.throttle = 0.0;
     }
+}
 
-    /// Smoothly drive to a target throttle, filling the provided progression buffer.
-    /// The user provides the buffer, and the function fills it and drives the motor.
-    ///
-    /// NOTE: The blocking delay logic is for demonstration only and should be removed for RTOS or async use.
-    pub fn smooth_drive<D>(&mut self, target_pct: f32, total_time: f32, progression: &mut [(f32, f32)], delay: &mut D)
-    where
-        D: embedded_hal::blocking::delay::DelayMs<u32>,
-    {
-        self.generate_throttle_progression(target_pct, total_time, progression);
-        let mut last_time = 0.0;
-        for &(time, pct) in progression.iter() {
-            // --- BEGIN: REMOVE THIS BLOCK FOR NON-BLOCKING/RTOS USE ---
-            let ms = ((time - last_time).max(0.0) * 1000.0) as u32;
-            if ms > 0 {
-                delay.delay_ms(ms);
-            }
-            last_time = time;
-            // --- END: REMOVE THIS BLOCK FOR NON-BLOCKING/RTOS USE ---
-            self.drive(pct as u8);
+#[cfg(test)]
+mod tests {
+    use super::{Motor, Polarity};
+    use core::convert::Infallible;
+    use embedded_hal::{PwmPin, digital::v2::OutputPin};
+
+    struct Pin;
+
+    impl OutputPin for Pin {
+        type Error = Infallible;
+
+        fn set_low(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
+
+        fn set_high(&mut self) -> Result<(), Self::Error> {
+            Ok(())
         }
     }
 
-    // Generates a throttle progression from self.throttle to target_pct over total_time,
-    // filling the out buffer with (time, throttle) samples.
-    fn generate_throttle_progression(
-        &self,
-        target_pct: f32,
-        total_time: f32,
-        out: &mut [(f32, f32)],
-    ) {
-        let steps = out.len();
-        if steps == 0 || total_time < 0.0 || self.throttle < 0.0 || target_pct < 0.0 {
-            return;
+    struct Pwm(u16);
+
+    impl PwmPin for Pwm {
+        type Duty = u16;
+
+        fn disable(&mut self) {}
+        fn enable(&mut self) {}
+        fn get_duty(&self) -> Self::Duty {
+            self.0
         }
-        if total_time == 0.0 {
-            out[0] = (0.0, target_pct);
-            return;
+        fn get_max_duty(&self) -> Self::Duty {
+            1000
         }
-        if steps == 1 {
-            out[0] = (total_time, target_pct);
-            return;
-        }
-        let dt = total_time / (steps as f32 - 1.0);
-        let curve_fn = Self::get_curve(self.throttle, target_pct, total_time);
-        for (i, slot) in out.iter_mut().enumerate() {
-            let t = dt * (i as f32);
-            *slot = (t, curve_fn(t));
+        fn set_duty(&mut self, duty: Self::Duty) {
+            self.0 = duty;
         }
     }
 
-    // Returns a closure that computes the throttle percentage at a given time.
-    fn get_curve(init_pct: f32, target_pct: f32, total_time: f32) -> impl Fn(f32) -> f32 {
-        move |time| {
-            let norm_time = Self::clamp_and_norm(time, total_time);
-            init_pct + (target_pct - init_pct) * norm_time * norm_time * norm_time * (norm_time * (6.0 * norm_time - 15.0) + 10.0)
-        }
+    #[test]
+    fn drive_tracks_the_clamped_throttle() {
+        let mut motor = Motor::new(Pin, Pin, Pwm(0), Polarity::Forward, 0.0);
+        motor.drive(150u8);
+        assert_eq!(motor.pwm.0, 1000);
+        assert_eq!(motor.throttle, 100.0);
     }
 
-    // Clamps value to [0,1] and normalizes w.r.t. upper.
-    fn clamp_and_norm(value: f32, upper: f32) -> f32 {
-        match value {
-            v if v < 0.0 => 0.0,
-            v if v > upper => 1.0,
-            v => v / upper,
-        }
+    #[test]
+    fn leaving_brake_writes_zero_pwm_duty() {
+        let mut motor = Motor::new(Pin, Pin, Pwm(500), Polarity::Forward, 0.0);
+        motor.drive(70u8);
+        motor.brake();
+        assert_eq!(motor.pwm.0, 700);
+        motor.set_polarity(Polarity::Forward);
+        assert_eq!(motor.pwm.0, 0);
     }
 }

@@ -1,1 +1,40 @@
 /target
+
+# KiCad: editor state and transient caches
+*.kicad_prl
+fp-info-cache
+fp-lib-table
+sym-lib-table
+*.lck
+~*.lck
+*.tmp
+*~
+
+# KiCad: backups and autosaves
+*-backups/
+*.000
+*.bak
+*.bck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.kicad_pro-bak
+*_autosave-*/
+_auto_saved_files/
+\#auto_saved_files\#/
+
+# KiCad: generated exports and manufacturing outputs
+*.gbr
+*.gbrjob
+*.drl
+*.pos
+*.rpt
+report.txt
+*.zip
+*.net
+*.dsn
+*.ses
+*.cmp
+*.stc
+*.sol
+*.pho
+*.rep

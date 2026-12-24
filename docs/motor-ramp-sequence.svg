@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="1140" viewBox="0 0 1380 1140" role="group" aria-labelledby="title description">
+  <title id="title">RTC-driven motor ramp sequence</title>
+  <desc id="description">A successful ramp submission prepares samples, writes initial motor duties, arms the RTC, and awaits completion. Each RTC wakeup applies due samples and rearms the timer. The executor polls the completion future after it is woken.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#34485a"/>
+    </marker>
+    <style>
+      .title { font: 700 28px sans-serif; fill: #172b3a; }
+      .subtitle { font: 15px sans-serif; fill: #526371; }
+      .actor { font: 700 16px sans-serif; fill: #172b3a; text-anchor: middle; }
+      .actor-detail { font: 12px sans-serif; fill: #526371; text-anchor: middle; }
+      .phase { font: 700 12px sans-serif; fill: #526371; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+      .label { font: 14px sans-serif; fill: #172b3a; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+      .note { font: 13px sans-serif; fill: #526371; }
+      .lifeline { stroke: #a7b5be; stroke-width: 1.5; stroke-dasharray: 6 6; }
+      .message { fill: none; stroke: #34485a; stroke-width: 1.8; marker-end: url(#arrow); }
+      .return { fill: none; stroke: #34485a; stroke-width: 1.8; stroke-dasharray: 6 4; marker-end: url(#arrow); }
+      .hit { fill: none; stroke: transparent; stroke-width: 20; pointer-events: stroke; }
+      .step { cursor: pointer; }
+      .step:hover .message, .step:hover .return, .step:focus .message, .step:focus .return { stroke: #087c83; stroke-width: 3; }
+      .step:hover .label, .step:focus .label { fill: #087c83; }
+    </style>
+  </defs>
+
+  <rect width="1380" height="1140" fill="#ffffff"/>
+  <text class="title" x="44" y="53">RTC-driven motor ramp</text>
+  <text class="subtitle" x="44" y="82">Successful grouped ramp: submission, interrupts, and completion. Open the SVG directly and select an arrow for source.</text>
+
+  <rect x="26" y="210" width="1328" height="350" rx="4" fill="#f5f8fa"/>
+  <rect x="26" y="570" width="1328" height="340" rx="4" fill="#f4f8f5"/>
+  <rect x="26" y="920" width="1328" height="165" rx="4" fill="#f7f8fa"/>
+  <g>
+    <rect x="45" y="115" width="190" height="70" rx="4" fill="#e6f0f2" stroke="#b6cfd4"/>
+    <text class="actor" x="140" y="144">Application</text>
+    <text class="actor-detail" x="140" y="164">async task</text>
+    <rect x="265" y="115" width="190" height="70" rx="4" fill="#e8f0f7" stroke="#bbcde0"/>
+    <text class="actor" x="360" y="144">Motor runtime</text>
+    <text class="actor-detail" x="360" y="164">shared engine</text>
+    <rect x="485" y="115" width="190" height="70" rx="4" fill="#eaf2e8" stroke="#c2d5bd"/>
+    <text class="actor" x="580" y="144">Scheduler</text>
+    <text class="actor-detail" x="580" y="164">ramps and deadlines</text>
+    <rect x="705" y="115" width="190" height="70" rx="4" fill="#fff2d9" stroke="#e5d3a9"/>
+    <text class="actor" x="800" y="144">RTC / EXTI</text>
+    <text class="actor-detail" x="800" y="164">wakeup interrupt</text>
+    <rect x="925" y="115" width="190" height="70" rx="4" fill="#fbece3" stroke="#e5c9b8"/>
+    <text class="actor" x="1020" y="144">Motor outputs</text>
+    <text class="actor-detail" x="1020" y="164">PWM channels</text>
+    <rect x="1145" y="115" width="190" height="70" rx="4" fill="#edf0f3" stroke="#cbd2d9"/>
+    <text class="actor" x="1240" y="144">Executor</text>
+    <text class="actor-detail" x="1240" y="164">fixed-slot runner</text>
+  </g>
+
+  <g class="lifeline">
+    <line x1="140" y1="185" x2="140" y2="1070"/>
+    <line x1="360" y1="185" x2="360" y2="1070"/>
+    <line x1="580" y1="185" x2="580" y2="1070"/>
+    <line x1="800" y1="185" x2="800" y2="1070"/>
+    <line x1="1020" y1="185" x2="1020" y2="1070"/>
+    <line x1="1240" y1="185" x2="1240" y2="1070"/>
+  </g>
+
+  <text class="phase" x="44" y="233">01  SUBMIT AND START</text>
+  <text class="phase" x="44" y="593">02  RTC WAKEUP  /  REPEAT AS SAMPLES BECOME DUE</text>
+  <text class="phase" x="44" y="943">03  COMPLETE  /  WHEN ALL SELECTED RAMPS HAVE FINISHED</text>
+
+  <a class="step" href="../src/main.rs#L241" aria-label="Open the application's ramp request">
+    <title>Application ramp request: src/main.rs</title>
+    <line class="hit" x1="140" y1="265" x2="353" y2="265"/>
+    <line class="message" x1="140" y1="265" x2="353" y2="265"/>
+    <text class="label" x="250" y="255">poll ramp request</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L285" aria-label="Open motor reservation and state snapshot">
+    <title>Reserve motors and snapshot state: src/motor_runtime.rs</title>
+    <path class="hit" d="M 360 292 H 410 V 315 H 367"/>
+    <path class="message" d="M 360 292 H 410 V 315 H 367"/>
+    <text class="label" x="550" y="307">reserve motors; snapshot state</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L313" aria-label="Open ramp preparation and submission">
+    <title>Prepare and start ramps: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="355" x2="573" y2="355"/>
+    <line class="message" x1="360" y1="355" x2="573" y2="355"/>
+    <text class="label" x="470" y="345">prepare and start ramps</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L106" aria-label="Open the due sample lookup">
+    <title>Take due samples: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="395" x2="573" y2="395"/>
+    <line class="message" x1="360" y1="395" x2="573" y2="395"/>
+    <text class="label" x="470" y="385">take due samples</text>
+  </a>
+  <a class="step" href="../src/motor_scheduler.rs#L214" aria-label="Open the scheduler's due sample handling">
+    <title>Return due commands: src/motor_scheduler.rs</title>
+    <line class="hit" x1="580" y1="435" x2="367" y2="435"/>
+    <line class="return" x1="580" y1="435" x2="367" y2="435"/>
+    <text class="label" x="470" y="425">initial due commands</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L109" aria-label="Open the initial motor duty writes">
+    <title>Write PWM duties: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="475" x2="1013" y2="475"/>
+    <line class="message" x1="360" y1="475" x2="1013" y2="475"/>
+    <text class="label" x="690" y="465">write initial PWM duties</text>
+  </a>
+  <a class="step" href="../src/rtc_clock.rs#L213" aria-label="Open RTC deadline arming">
+    <title>Arm the RTC wakeup: src/rtc_clock.rs</title>
+    <line class="hit" x1="360" y1="515" x2="793" y2="515"/>
+    <line class="message" x1="360" y1="515" x2="793" y2="515"/>
+    <text class="label" x="580" y="505">arm earliest deadline</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L369" aria-label="Open completion future waker registration">
+    <title>Register completion wakers: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="550" x2="147" y2="550"/>
+    <line class="return" x1="360" y1="550" x2="147" y2="550"/>
+    <text class="label" x="250" y="540">pending; register waker</text>
+  </a>
+
+  <a class="step" href="../src/main.rs#L184" aria-label="Open the RTC wakeup interrupt handler">
+    <title>RTC wakeup interrupt: src/main.rs</title>
+    <line class="hit" x1="800" y1="625" x2="367" y2="625"/>
+    <line class="message" x1="800" y1="625" x2="367" y2="625"/>
+    <text class="label" x="580" y="615">RTC_WKUP</text>
+  </a>
+  <a class="step" href="../src/rtc_clock.rs#L202" aria-label="Open RTC and EXTI flag clearing">
+    <title>Clear wakeup flags: src/rtc_clock.rs</title>
+    <line class="hit" x1="360" y1="665" x2="793" y2="665"/>
+    <line class="message" x1="360" y1="665" x2="793" y2="665"/>
+    <text class="label" x="580" y="655">clear RTC and EXTI flags</text>
+  </a>
+  <a class="step" href="../src/motor_scheduler.rs#L214" aria-label="Open scheduler due sample selection">
+    <title>Take due samples: src/motor_scheduler.rs</title>
+    <line class="hit" x1="360" y1="705" x2="573" y2="705"/>
+    <line class="message" x1="360" y1="705" x2="573" y2="705"/>
+    <text class="label" x="470" y="695">take due samples</text>
+  </a>
+  <a class="step" href="../src/motor_scheduler.rs#L220" aria-label="Open overdue sample coalescing">
+    <title>Coalesce due commands: src/motor_scheduler.rs</title>
+    <line class="hit" x1="580" y1="745" x2="367" y2="745"/>
+    <line class="return" x1="580" y1="745" x2="367" y2="745"/>
+    <text class="label" x="470" y="735">latest due commands</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L109" aria-label="Open consecutive motor duty writes">
+    <title>Write due PWM duties: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="785" x2="1013" y2="785"/>
+    <line class="message" x1="360" y1="785" x2="1013" y2="785"/>
+    <text class="label" x="690" y="775">write due PWM duties consecutively</text>
+  </a>
+  <a class="step" href="../src/rtc_clock.rs#L213" aria-label="Open RTC rearming and disabling">
+    <title>Arm or disable the RTC wakeup: src/rtc_clock.rs</title>
+    <line class="hit" x1="360" y1="825" x2="793" y2="825"/>
+    <line class="message" x1="360" y1="825" x2="793" y2="825"/>
+    <text class="label" x="580" y="815">arm next deadline, or disable</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L125" aria-label="Open completed generation detection">
+    <title>Find completed generations: src/motor_runtime.rs</title>
+    <path class="hit" d="M 360 845 H 410 V 868 H 367"/>
+    <path class="message" d="M 360 845 H 410 V 868 H 367"/>
+    <text class="label" x="510" y="860">find completed generations</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L176" aria-label="Open interrupt completion and waiter wakeup">
+    <title>Wake completed waiters: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="900" x2="1233" y2="900"/>
+    <line class="message" x1="360" y1="900" x2="1233" y2="900"/>
+    <text class="label" x="800" y="890">wake completed waiters outside the critical section</text>
+  </a>
+
+  <a class="step" href="../src/runner.rs#L41" aria-label="Open the executor task polling loop">
+    <title>Poll ready tasks: src/runner.rs</title>
+    <line class="hit" x1="1240" y1="975" x2="147" y2="975"/>
+    <line class="message" x1="1240" y1="975" x2="147" y2="975"/>
+    <text class="label" x="690" y="965">poll the woken application task</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L369" aria-label="Open completion future polling">
+    <title>Poll completion: src/motor_runtime.rs</title>
+    <line class="hit" x1="140" y1="1015" x2="353" y2="1015"/>
+    <line class="message" x1="140" y1="1015" x2="353" y2="1015"/>
+    <text class="label" x="250" y="1005">poll completion</text>
+  </a>
+  <a class="step" href="../src/motor_runtime.rs#L390" aria-label="Open completion result handling">
+    <title>Complete the ramp future: src/motor_runtime.rs</title>
+    <line class="hit" x1="360" y1="1055" x2="147" y2="1055"/>
+    <line class="return" x1="360" y1="1055" x2="147" y2="1055"/>
+    <text class="label" x="250" y="1045">Ready(Ok)</text>
+  </a>
+
+  <text class="note" x="44" y="1112">Nominal path only. Overdue samples may be coalesced; PWM writes and physical output edges are not simultaneous.</text>
+</svg>
