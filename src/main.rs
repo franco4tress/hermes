@@ -23,7 +23,7 @@ mod motor_driver;
 use cortex_m_rt::entry;
 use panic_halt as _;
 use rtt_target::{rprintln, rtt_init_print};
-use stm32h7xx_hal::{pac, prelude::*, pwm};
+use stm32h7xx_hal::{pac, prelude::*};
 
 use crate::motor_driver::Motor;
 
@@ -52,6 +52,7 @@ fn main() -> ! {
     // All right motor pins are on GPIOE / CN9 and GPIOD / CN10
     let gpioe = dp.GPIOE.split(ccdr.peripheral.GPIOE);
     let gpiod = dp.GPIOD.split(ccdr.peripheral.GPIOD);
+    let gpiog = dp.GPIOG.split(ccdr.peripheral.GPIOG);
 
     // STBY: CN7 pin 7 — active-high enable
     let mut stby_left = gpioa.pa6.into_push_pull_output();
@@ -83,32 +84,39 @@ fn main() -> ! {
     //                            Front Right Motor configuration
     /////////////////////////////////////////////////////////////////////////////////////////////
     
-    let ain1_right = gpioe.pe6.into_push_pull_output();
-    let ain2_right = gpioe.pe3.into_push_pull_output();
+    let ain1_right = gpiob.pb6.into_push_pull_output();
+    let ain2_right = gpiob.pb7.into_push_pull_output();
 
-    let pwma_pin_right = gpiod.pd12.into_alternate::<2>();
+    let pwma_pin_right = gpioe.pe9.into_alternate::<1>();
 
     /////////////////////////////////////////////////////////////////////////////////////////////
     //                            Back Right Motor configuration
     /////////////////////////////////////////////////////////////////////////////////////////////
      
-    let bin1_right = gpioe.pe4.into_push_pull_output();
-    let bin2_right = gpioe.pe2.into_push_pull_output();
+    let bin1_right = gpioe.pe13.into_push_pull_output();
+    let bin2_right = gpioe.pe14.into_push_pull_output();
 
-    let pwmb_pin_right = gpiod.pd13.into_alternate::<2>();
+    // PE11 is TIM1_CH2 on AF1.
+    let pwmb_pin_right = gpioe.pe11.into_alternate::<1>();
 
-
-    let mut stby_right = gpioe.pe5.into_push_pull_output();
+    let mut stby_right = gpiog.pg14.into_push_pull_output();
 
     ////////////////////////////////////////////////////////////////////////////////////////////
     // Build PWM channels
     ////////////////////////////////////////////////////////////////////////////////////////////
 
-    // Configure ALL channels in one call — pass a tuple of pins
-    let (pwmb_left, pwma_left, pwmb_right, pwma_right) = dp.TIM4.pwm(
-        (pwmb_pin_left, pwma_pin_left, pwmb_pin_right, pwma_pin_right),
+    // Configure all TIM4 channels together because TIM4 has already been moved.
+    let (pwmb_left, pwma_left) = dp.TIM4.pwm(
+        (pwmb_pin_left, pwma_pin_left),
         20.kHz(),
         ccdr.peripheral.TIM4,
+        &ccdr.clocks,
+    );
+
+    let (pwmb_right, pwma_right) = dp.TIM1.pwm(
+        (pwmb_pin_right, pwma_pin_right),
+        20.kHz(),
+        ccdr.peripheral.TIM1,
         &ccdr.clocks,
     );
 
